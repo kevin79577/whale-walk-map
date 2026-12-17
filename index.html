@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#b99fe0">
+<link rel="icon" href="data:,">
+<title>鯨背農場・雲海散步（竹北試點）</title>
+<style>
+:root{--ink:#5b4a86;--glow:#fff6e0;--sat:env(safe-area-inset-top,0px);--sab:env(safe-area-inset-bottom,0px)}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+html,body{margin:0;height:100%;overflow:hidden;background:#cdb6ea;touch-action:none;overscroll-behavior:none;
+  font-family:"PingFang TC","Noto Sans TC","Microsoft JhengHei",system-ui,sans-serif;color:var(--ink)}
+canvas#gl{position:fixed;inset:0;width:100%;height:100%;display:block}
+#hud{position:fixed;inset:0;pointer-events:none}
+/* 雲朵標籤：圓角＋兩顆小雲泡 */
+.cloud{position:relative;display:inline-block;padding:7px 16px 8px;border-radius:999px;
+  background:linear-gradient(#fffdf8,#f6ecff);box-shadow:0 3px 0 #d7c6f0,0 6px 18px rgba(110,80,170,.28);
+  font-weight:800;letter-spacing:.04em;white-space:nowrap}
+.cloud::before,.cloud::after{content:"";position:absolute;background:inherit;border-radius:50%;z-index:-1}
+.cloud::before{width:26px;height:26px;left:10px;top:-9px;background:#fffdf8}
+.cloud::after{width:18px;height:18px;right:14px;top:-6px;background:#fffdf8}
+.glowtxt{color:#fff;font-weight:900;text-shadow:0 0 6px #ffd98a,0 0 14px #f5a3d8,0 2px 0 #9d7ad6}
+#bag{position:absolute;left:14px;top:calc(14px + var(--sat));font-size:17px;pointer-events:auto}
+#bag b{color:#e8913a}
+#chips{position:absolute;left:12px;top:calc(62px + var(--sat));display:flex;flex-direction:column;gap:6px;align-items:flex-start}
+.chip{font-size:14px;padding:0 6px;font-weight:900;color:#FFF6E4;text-shadow:0 0 1px #786782,1px 1px 0 #786782,-1px 1px 0 #786782,1px -1px 0 #786782,-1px -1px 0 #786782,0 0 8px #ffd98a}
+#compass{position:absolute;right:14px;top:calc(12px + var(--sat));width:54px;height:54px;border-radius:50%;pointer-events:auto;
+  background:radial-gradient(circle at 40% 35%,#fffdf8,#efe3ff 70%);box-shadow:0 3px 0 #d7c6f0,0 6px 16px rgba(110,80,170,.3)}
+#needle{position:absolute;inset:0;transition:none}
+#needle::before{content:"";position:absolute;left:50%;top:7px;margin-left:-6px;border:6px solid transparent;border-bottom:16px solid #f08a6c}
+#needle::after{content:"北";position:absolute;left:0;right:0;top:27px;text-align:center;font-size:12px;font-weight:900;color:#8a72bf}
+#compass small{position:absolute;left:-12px;right:-12px;top:58px;text-align:center;font-size:11px;font-weight:900;color:#fff;text-shadow:0 0 5px #9d7ad6}
+#arrow{position:absolute;left:0;top:0;pointer-events:none;transform-origin:0 0;display:none}
+#arrow .cloud{font-size:15px;transform:translate(-50%,-50%)}
+#arrow i{position:absolute;left:50%;top:50%;width:0;height:0;border:9px solid transparent;border-left:16px solid #fff7d6;filter:drop-shadow(0 0 4px #f5a3d8)}
+.tag{position:absolute;font-size:14px;color:#6b4fb0!important;text-shadow:0 0 3px #fff,0 0 8px #fff,0 0 14px #ffe2a0!important;transform:translate(-50%,-100%);pointer-events:none;white-space:nowrap}
+#hint{position:absolute;left:0;right:0;bottom:calc(44px + var(--sab));text-align:center;font-size:16px;transition:opacity .8s}
+#osm{position:absolute;right:10px;bottom:calc(8px + var(--sab));font-size:10pt;color:rgba(255,255,255,.6);text-shadow:0 1px 2px rgba(80,50,140,.5);pointer-events:auto;font-weight:700}
+#dim{position:absolute;inset:0;background:rgba(240,230,255,.5);opacity:0;transition:opacity .6s}
+#speech{position:absolute;left:0;top:0;width:max-content;max-width:min(64vw,240px);white-space:normal;text-align:center;font-size:14px;line-height:1.45;padding:7px 14px 8px;transition:opacity .8s;opacity:0;background:linear-gradient(rgba(255,253,248,.93),rgba(246,236,255,.93))}
+#speech .tail{position:absolute;left:50%;top:-9px;margin-left:-9px;border:9px solid transparent;border-top:0;border-bottom:10px solid rgba(255,253,248,.95)}
+#speech .who{display:block;font-size:12px;color:#a08bd0}
+/* 開場畫面 */
+#title{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;
+  background:linear-gradient(rgba(214,190,245,.55),rgba(255,220,236,.15) 45%,rgba(214,190,245,.7));transition:opacity .9s;cursor:pointer}
+#title h1{margin:0;font-size:44px;letter-spacing:.12em;line-height:1.1}
+#title h2{margin:10px 0 0;font-size:16px;letter-spacing:.3em;color:#fff;text-shadow:0 0 8px #b18be6;font-weight:800}
+#title .go{margin-top:46vh;font-size:20px;animation:breathe 2.2s ease-in-out infinite}
+@keyframes breathe{0%,100%{opacity:.55;transform:scale(.97)}50%{opacity:1;transform:scale(1.03)}}
+#loading{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:#cdb6ea;font-size:20px;transition:opacity .6s}
+/* 世界內飄字（撿到、提示） */
+.ftxt{position:absolute;left:0;top:0;font-size:19px;font-weight:900;color:#FFF6E4;white-space:nowrap;pointer-events:none;will-change:transform,opacity;
+  text-shadow:0 0 1px #786782,1px 1px 0 #786782,-1px 1px 0 #786782,1px -1px 0 #786782,-1px -1px 0 #786782,0 0 10px #ffd98a,0 0 18px #f5a3d8}
+.ftxt b{color:#FAD28A}
+.ftxt.s{font-size:15px}
+/* 記憶泡泡：環繞的圖示光粒 */
+.mote{position:absolute;left:0;top:0;width:46px;height:46px;margin:-23px 0 0 -23px;border-radius:50%;pointer-events:auto;display:none;
+  align-items:center;justify-content:center;font-size:17px;color:#fff;font-weight:900;
+  background:radial-gradient(circle,var(--c) 0,var(--c) 22%,rgba(255,255,255,0) 64%);text-shadow:0 0 4px var(--d),0 0 8px #fff;transition:filter .2s}
+.mote::after{content:"";position:absolute;inset:6px;border-radius:50%;box-shadow:0 0 14px 2px var(--c);opacity:.7;animation:tw 1.6s ease-in-out infinite;animation-delay:var(--dl)}
+.mote.sel{filter:brightness(1.15) drop-shadow(0 0 6px #fff)}
+@keyframes tw{0%,100%{opacity:.35;transform:scale(.8)}50%{opacity:.9;transform:scale(1.1)}}
+/* 記憶泡泡：手寫紙條標籤（不是輸入框） */
+#slip{position:absolute;left:0;top:0;display:none;pointer-events:none;transform-origin:50% 0}
+#slip .paper{position:relative;padding:9px 20px 10px 22px;background:#FFF6E4;transform:rotate(-3deg);
+  clip-path:polygon(0 8%,6% 0,14% 5%,22% 0,31% 4%,40% 0,50% 5%,60% 0,69% 4%,78% 0,87% 5%,95% 0,100% 7%,98% 50%,100% 93%,93% 100%,85% 95%,76% 100%,66% 96%,56% 100%,46% 95%,36% 100%,26% 96%,16% 100%,7% 95%,0 100%,2% 50%);
+  filter:drop-shadow(0 3px 0 rgba(120,103,130,.25))}
+#slip .paper::before{content:"";position:absolute;left:14px;right:14px;bottom:9px;border-bottom:2px dashed rgba(120,103,130,.28)}
+#slip::before{content:"";position:absolute;left:50%;top:-16px;height:18px;border-left:2px solid rgba(255,246,228,.9);box-shadow:0 0 4px #fff}
+#memName{display:block;width:9.5em;border:0;outline:0;background:transparent;padding:0;margin:0;text-align:center;
+  font-family:"Kaiti TC","STKaiti","BiauKai","DFKai-SB","KaiTi",cursive;font-size:20px;font-weight:700;color:#634F74;caret-color:#e8913a;
+  -webkit-user-select:text;user-select:text;-webkit-appearance:none;appearance:none;border-radius:0;box-shadow:none}
+#memName::placeholder{color:rgba(99,79,116,.45)}
+#slip small{position:absolute;right:10px;bottom:-15px;font:900 11px system-ui;color:#FFF6E4;text-shadow:0 0 3px #786782}
+#fps{position:absolute;left:10px;bottom:calc(8px + var(--sab));font:11px monospace;color:#fff;text-shadow:0 0 3px #000;display:none}
+</style>
+</head>
+<body>
+<canvas id="gl"></canvas>
+<div id="hud">
+  <div id="dim"></div>
+  <div id="bag" class="cloud">✦ 光點 <b id="bagN">0</b> / <span id="bagT">10</span></div>
+  <div id="chips"></div>
+  <div id="compass"><div id="needle"></div><small id="cmode">面朝上</small></div>
+  <div id="tags"></div>
+  <div id="arrow"><i></i><div class="cloud" id="arrowTxt">北方 80 m</div></div>
+  <div id="fx"></div>
+  <div id="motes"></div>
+  <div id="slip"><div class="paper"><input id="memName" maxlength="12" placeholder="寫下這段記憶…" enterkeyhint="done" autocomplete="off" autocorrect="off" spellcheck="false"></div><small id="slipN"></small></div>
+  <div id="speech" class="cloud"><i class="tail"></i><span class="who">雲鯨寶寶</span><span id="speechTxt"></span></div>
+  <div id="hint" class="glowtxt"></div>
+  <div id="osm">© OpenStreetMap contributors</div>
+  <div id="fps"></div>
+</div>
+<div id="title">
+  <h1 class="glowtxt">鯨背農場</h1>
+  <h2>雲海散步・竹北</h2>
+  <div class="go glowtxt">輕點雲海，出門散步</div>
+</div>
+<div id="loading" class="glowtxt">雲海生成中…</div>
+<script type="module" src="main.js"></script>
+</body>
+</html>
